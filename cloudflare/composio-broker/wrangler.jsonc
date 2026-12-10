@@ -35,6 +35,8 @@
     "enabled": true,
     // Security: invocation logs record each request's URL, and a Grok Bot link's URL is all a caller needs.
     "logs": { "enabled": true, "head_sampling_rate": 1, "invocation_logs": false },
-    "traces": { "enabled": true, "head_sampling_rate": 0.05 }
+    // Sampling is Worker-wide in wrangler, so it cannot spare /mcp/move alone: 5% of traced requests record their URL
+    // and with it a link's key. Traces are off until the path form is gone; logs above still carry the errors.
+    "traces": { "enabled": false }
   }
 }

@@ -297,7 +297,7 @@ own the `sid`, and a `sid` is single-use with a 10 s life. The relay then splice
 | Host returns to its first node | While on a later node, try the first every 10 min ±2 min. Move when it accepts: open the new control socket, then close the old one |
 | Token refresh | Every 1 h. On failure retry with backoff; spliced sessions survive an expired control socket |
 | Relay per-IP | 60 new sockets a minute (token bucket), 256 open sockets (allows for carrier NAT) |
-| Direct route per-address handshakes | 15 in each 30 s window (30 a minute), counted before the upgrade. `computerAccept` runs a DH and one AEAD attempt per candidate psk before the client is authenticated, so this bounds that work per address. Over the limit the socket is dropped without an HTTP answer. A LAN of many phones behind one NAT shares the count |
+| Direct route per-address handshakes | 15 in each 30 s window (30 a minute), counted before the upgrade. `computerAccept` runs a DH and one AEAD attempt per candidate psk before the client is authenticated, so this bounds that work per address. Over the limit the socket is dropped without an HTTP answer. A LAN of many phones behind one NAT shares the count, so `OMB_COMPANION_E2E_HANDSHAKES_PER_MINUTE` raises it |
 | Relay per host | 1 control socket, 16 phone sessions, admission set of 32 |
 | Relay backpressure | Pause the source when the destination's buffered amount is above 1 MiB; resume below 256 KiB. No drain progress for 60 s means close 4429 |
 | Relay heavy session | Averaging more than 50 Mbit/s over 30 min: throttle to 20 Mbit/s |

@@ -166,5 +166,9 @@ describe("the Grok Bot link on the connected-apps service", () => {
   it("keeps a link's key out of the error log", () => {
     expect(redactPath(`${GROK_LINK_PATH_PREFIX}${"k".repeat(43)}`)).toBe("/mcp/move/[key]");
     expect(redactPath("/v1/me")).toBe("/v1/me");
+    // Any path under the move prefix is redacted, so a key of the wrong shape never gets through either.
+    for (const path of ["", "short", `${"k".repeat(43)}/extra`, "%2F"]) {
+      expect(redactPath(`${GROK_LINK_PATH_PREFIX}${path}`)).toBe("/mcp/move/[key]");
+    }
   });
 });

@@ -212,11 +212,14 @@ and gets the same address back.
 A link's address is all a caller needs, so it must not reach a log:
 `observability.logs.invocation_logs` is `false` in `wrangler.jsonc` (invocation
 logs record every request's URL) and the catch-all error log writes
-`/mcp/move/[key]`. Traces (5% sampling) may still record request URLs, which is
-why `POST /mcp/move` with the key in `x-omb-link-secret` also exists: the path
-form is what a connector pasted a URL into, and it has nowhere else to put a
-credential, but any caller that can set a header has no reason to put the key
-in the URL.
+`/mcp/move/[key]`. Traces are off in `wrangler.jsonc` too: sampling is
+Worker-wide, so there is no rate that spares `/mcp/move` alone, and a sampled
+trace records the request URL. `POST /mcp/move` with the key in
+`x-omb-link-secret` is what replaces the path form: the path form is what a
+connector pasted a URL into, and it has nowhere else to put a credential, but
+any caller that can set a header has no reason to put the key in the URL.
+Turning traces back on is a one-line change to `observability.traces` and costs
+5% of `/mcp/move` calls' URLs.
 
 There is no second credential on the path form and there cannot be: whoever
 holds the address runs the tools behind it. So the address is a bearer

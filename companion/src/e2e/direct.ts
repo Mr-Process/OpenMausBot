@@ -13,13 +13,20 @@ export const E2E_PROTOCOL = "omb-e2e.v1";
 
 /** Handshakes one address may start per window: two windows a minute, so 30 a minute. `computerAccept` costs a DH and
  *  one AEAD attempt per candidate psk with no client authentication yet, so an address that is merely on the same Wi-Fi
- *  must not be able to run that in a loop. */
+ *  must not be able to run that in a loop. A network where many phones share one address raises it with
+ *  OMB_COMPANION_E2E_HANDSHAKES_PER_MINUTE. */
 export const HANDSHAKES_PER_WINDOW = 15;
 const WINDOW_MS = 30_000;
 const started = new Map<string, { windowStart: number; count: number }>();
 
+/** Half of the per-minute override, or the default when it is unset or not a positive number. */
+function limitPerWindow(): number {
+  const perMinute = Number(process.env.OMB_COMPANION_E2E_HANDSHAKES_PER_MINUTE);
+  return Number.isFinite(perMinute) && perMinute > 0 ? Math.ceil(perMinute / 2) : HANDSHAKES_PER_WINDOW;
+}
+
 /** Sliding-window counter per remote address: true while this address is under its rate. */
-export function handshakeAllowed(address: string | undefined, now = Date.now()): boolean {
+export function handshakeAllowed(address: string | undefined, now = Date.now(), limit = HANDSHAKES_PER_WINDOW): boolean {
   const key = (address ?? "unknown").replace(/^::ffff:/i, "");
   const windowStart = Math.floor(now / WINDOW_MS) * WINDOW_MS;
   const entry = started.get(key);
@@ -30,7 +37,7 @@ export function handshakeAllowed(address: string | undefined, now = Date.now()):
     return true;
   }
   entry.count += 1;
-  return entry.count <= HANDSHAKES_PER_WINDOW;
+  return entry.count <= limit;
 }
 
 /** Tailscale's CGNAT range 100.64.0.0/10 and its IPv6 prefix fd7a:115c:a1e0::/48. */
@@ -50,7 +57,7 @@ export function handleDirectUpgrade(req: IncomingMessage, socket: Duplex, head: 
   if (!registry.enabled) return void socket.destroy();
   // Before the upgrade: one address gets a bounded number of handshakes, so the unauthenticated work `computerAccept`
   // does per candidate cannot be run in a loop from a machine on the same Wi-Fi.
-  if (!handshakeAllowed(req.socket.remoteAddress)) return void socket.destroy();
+  if (!handshakeAllowed(req.socket.remoteAddress, Date.now(), limitPerWindow())) return void socket.destroy();
   const route = routeFor(req.socket.remoteAddress);
   acceptWebSocket(req, socket, head, { protocol: E2E_PROTOCOL, maxPayload: MAX_RECORD_BYTES }, (connection) => {
     const session = registry.accept(connection, TRANSPORT_DIRECT, route, (context) => origin.connect(context));
