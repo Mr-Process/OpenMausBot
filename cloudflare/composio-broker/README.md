@@ -51,7 +51,7 @@ Composio --signed POST--> /v1/composio/webhook --> D1 queue per installation <--
 | `PATCH /v1/triggers/:triggerId` `{enabled}` | installation token | Enables or disables the instance at Composio (only disabled once no other binding wants it). A config change is a new `POST` plus a `DELETE` of the old instance. |
 | `DELETE /v1/triggers/:triggerId` | installation token | Removes the binding, its queued events and drop counts, and the Composio instance once nothing else binds it. Also deletes an unbound instance of this installation's Composio user. |
 | `GET /v1/triggers` | installation token | Bindings beside Composio's view (`remote.state`: `enabled`, `disabled` or `missing`), `unbound` instances, drop counts per trigger, limits and today's usage: everything the server's reconciliation needs. |
-| `GET /v1/events?after=<seq>&wait=<0-25>&limit=<1-50>` + header `x-omb-poller` | installation token | Acks every event at or below `after`, then returns the next events in arrival order, holding up to `wait` seconds. One poller at a time per installation: another `x-omb-poller` gets 409 until the 90 s lease runs out. |
+| `GET /v1/events?after=<seq>&wait=<0-25>&limit=<1-50>` + header `x-omb-poller` | installation token | Acks every event at or below `after`, then returns the next events in arrival order, holding up to `wait` seconds. One poller at a time per installation: another `x-omb-poller` gets 409 until the 30 s lease runs out. A restart that comes back with a new poller id waits out that lease; 30 s is short enough to be invisible to a person and long enough that two servers cannot poll at once. |
 | `POST /v1/events/test` `{triggerId, data}` | installation token | Queues a synthetic event (`type: "omb.test"`) through the same queue and limits. |
 | `PUT /v1/installation/cloud` `{grant}` | installation token | Marks the installation as a paid Cloud's from an Admin-signed grant. |
 | `POST /v1/installation/share` `{for}` | installation token | A one-time code (10 minutes, only its hash kept) that lets the installation `for` act as this installation's Composio user. |
@@ -190,7 +190,7 @@ Grok Bot --POST--> /mcp/move/<key> --> the link's Durable Object <==socket== des
 | --- | --- | --- |
 | `GET /v1/grok-link` (WebSocket upgrade) | `x-omb-link-secret` | Attaches the desktop. The secret is 32 random bytes the desktop keeps in its data folder; the address key is `base64url(SHA-256("grok-link:" + secret))`, so the address cannot attach. Makes the `grok_links` row when there is none (counted by `REGISTRATION_LIMITER`, refused while `REGISTRATION_MODE` is `closed`); attaching again only updates `attached_at`. The newest socket wins and the older one is closed with 4001. |
 | `DELETE /v1/grok-link` | `x-omb-link-secret` | Turns the link off: deletes the row, clears the object's storage and closes its socket. The address answers 404 from then on. |
-| `POST /mcp/move/<key>` | The key in the address | Grok Bot's MCP call: JSON only, at most 4 MB + 64 KB, 60 a minute per link (`LINK_LIMITER`). An address with no row answers 404 and never creates an object. |
+| `POST /mcp/move/<key>` | The key in the address | Grok Bot's MCP call: JSON only, at most 4 MB + 64 KB, 60 a minute per link (`LINK_LIMITER`). An address with no row answers 404 and never creates an object. The key is in the path because a connector that is only given a URL cannot send a header; a caller that *can* set one should use `POST /mcp/move` with the key in `x-omb-link-secret`, which keeps it out of request URLs. |
 
 The desktop is the only author of what Grok Bot reads. On every attach it sends
 a manifest: its `initialize` and `tools/list` results and two tool results, one
@@ -212,7 +212,18 @@ and gets the same address back.
 A link's address is all a caller needs, so it must not reach a log:
 `observability.logs.invocation_logs` is `false` in `wrangler.jsonc` (invocation
 logs record every request's URL) and the catch-all error log writes
-`/mcp/move/[key]`. Traces (5% sampling) may still record request URLs.
+`/mcp/move/[key]`. Traces (5% sampling) may still record request URLs, which is
+why `POST /mcp/move` with the key in `x-omb-link-secret` also exists: the path
+form is what a connector pasted a URL into, and it has nowhere else to put a
+credential, but any caller that can set a header has no reason to put the key
+in the URL.
+
+There is no second credential on the path form and there cannot be: whoever
+holds the address runs the tools behind it. So the address is a bearer
+credential, and anyone who can read a request URL — a proxy, a sampled trace, a
+screenshot of a Grok Bot settings page — holds it. Treat a leaked address the
+way the desktop treats a leaked secret: `DELETE /v1/grok-link` turns the link
+off, and the next attach makes a new address.
 
 The shipped address is `https://mcp.mausbot.com`
 (`DEFAULT_MANAGED_COMPOSIO_BROKER_URL` in `electron/managed-composio.mjs`), and

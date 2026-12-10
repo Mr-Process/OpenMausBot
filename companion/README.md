@@ -65,6 +65,23 @@ on the tailnet path is zero. Pinned TLS is what this would need before it could
 claim to protect the LAN path; until then the LAN path is documented as
 trusted-network-only rather than described as something it is not.
 
+### The one LAN gap end-to-end encryption does not close
+
+A device paired before end-to-end existed holds a token and no transport key,
+and it learns `T.pub` from `GET /api/companion/endpoints` — over a plain route,
+if that is how it reaches the computer. Someone on the same network who can
+answer that request can put their own key there, and the phone pins it.
+Everything after is then encrypted to the wrong computer, and rule 3 of
+`src/e2e/README.md` stops the phone from ever falling back to a plain route to
+notice.
+
+This is the trusted-network assumption above showing up once, at migration, and
+the answers are the same ones: have the legacy device reach the computer over
+the tailnet or the hosted route the first time it upgrades, and revoke and
+re-pair it from Remote access settings if that first contact already happened
+somewhere untrusted. Re-pairing is cheap: a new device gets `T.pub` from the
+QR, which never travelled over the network at all.
+
 ## What it deliberately does not do
 
 - **Serve the desktop UI.** A phone asking for `/` gets a 404. Serving HTML

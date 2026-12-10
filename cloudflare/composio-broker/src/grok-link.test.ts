@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { GROK_LINK_ATTACH_PATH, GROK_LINK_BODY_MAX, GROK_LINK_PATH_PREFIX, GROK_LINK_SECRET_HEADER, linkKey, type LinkManifest, type LinkSecret } from "../../../shared/grok-link";
+import { GROK_LINK_ATTACH_PATH, GROK_LINK_BODY_MAX, GROK_LINK_MOVE_PATH, GROK_LINK_PATH_PREFIX, GROK_LINK_SECRET_HEADER, linkKey, type LinkManifest, type LinkSecret } from "../../../shared/grok-link";
 import { DAY_MS, sha256 } from "./common";
 import { redactPath } from "./grok-link";
 import worker from "./index";
@@ -95,6 +95,20 @@ describe("the Grok Bot link on the connected-apps service", () => {
     const key = (await address(SECRET)).slice(GROK_LINK_PATH_PREFIX.length);
     expect((await upgrade(key)).status, "the address's key is a secret of its own, never this link's").toBe(200);
     expect(harness.d1.rows("SELECT * FROM grok_links")).toHaveLength(2);
+  });
+
+  it("takes the key in x-omb-link-secret at /mcp/move, so a caller that can set a header keeps it out of the URL", async () => {
+    const { desktop, address, post, harness } = linkHarness();
+    await desktop(SECRET);
+    const key = (await address(SECRET)).slice(GROK_LINK_PATH_PREFIX.length);
+    const viaHeader = await post(GROK_LINK_MOVE_PATH, rpc("tools/list"), { "content-type": "application/json", [GROK_LINK_SECRET_HEADER]: key });
+    expect(viaHeader.status).toBe(200);
+    expect(await viaHeader.json()).toEqual({ jsonrpc: "2.0", id: 1, result: MANIFEST.tools });
+    // The same key as the path form: one credential, two places to put it.
+    expect((await post(GROK_LINK_MOVE_PATH, rpc("tools/list"), { "content-type": "application/json" })).status).toBe(404);
+    expect((await post(GROK_LINK_MOVE_PATH, rpc("tools/list"), { "content-type": "application/json", [GROK_LINK_SECRET_HEADER]: "short" })).status).toBe(404);
+    expect((await post(GROK_LINK_MOVE_PATH, rpc("tools/list"), { "content-type": "application/json", [GROK_LINK_SECRET_HEADER]: SECRET })).status, "the secret is not the address key").toBe(404);
+    expect(harness.grokLinks.made()).toHaveLength(1);
   });
 
   it("takes only a JSON POST of at most 4 MB and an envelope, 60 a minute per link", async () => {

@@ -17,9 +17,13 @@ export async function linkKey(secret: LinkSecret): Promise<LinkKey> {
   return btoa(String.fromCharCode(...digest)).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "") as LinkKey;
 }
 
-/** POST <service>/mcp/move/<LinkKey>: the address pasted into Grok Bot. */
+/** POST <service>/mcp/move/<LinkKey>: the address pasted into Grok Bot. Security: the key in the path is the caller's
+ *  whole credential, and a connector that is only given a URL cannot send a header, so it stays there; the same call with
+ *  the key in GROK_LINK_SECRET_HEADER keeps it out of logs and proxies. */
 export const GROK_LINK_PATH_PREFIX = "/mcp/move/";
 export const GROK_LINK_MCP_PATH = /^\/mcp\/move\/([A-Za-z0-9_-]{43})$/;
+/** POST <service>/mcp/move with the key in GROK_LINK_SECRET_HEADER: the form to use when the caller can set a header. */
+export const GROK_LINK_MOVE_PATH = "/mcp/move";
 /** GET with Upgrade attaches the desktop's socket; DELETE turns the link off. Both carry GROK_LINK_SECRET_HEADER. */
 export const GROK_LINK_ATTACH_PATH = "/v1/grok-link";
 export const GROK_LINK_SECRET_HEADER = "x-omb-link-secret";

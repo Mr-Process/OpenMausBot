@@ -140,6 +140,10 @@ The message is `e.pub(65) ‖ ciphertext(len(payload1) + 16)`.
 - Run the symmetric state from the post-initialization snapshot once per candidate `psk`. The candidates are every paired device that is allowed
   on this transport, plus the open pairing window if there is one (at most 21).
 - Process `psk, e, es` for each candidate and try `DecryptAndHash`. The first success identifies the device.
+- Every candidate is tried even after a match, so the time taken does not say which one matched. The cost is one AEAD open per
+  candidate — at most 21 — plus the one `es` above, and it is paid before the client is authenticated. The direct route therefore
+  limits handshakes per address (section 10) and `MAX_PENDING_HANDSHAKES` caps the ones in progress; an implementer must bound this
+  work per address, not per connection.
 - No match, a bad point, or a `payload1` with `v ≠ 1` or missing `conn`: close with 4001 (section 11). Never answer with anything else.
 - A device restricted to "Wi-Fi and Tailscale only" is not a candidate when `transport = 0x01`.
 
@@ -293,6 +297,7 @@ own the `sid`, and a `sid` is single-use with a 10 s life. The relay then splice
 | Host returns to its first node | While on a later node, try the first every 10 min ±2 min. Move when it accepts: open the new control socket, then close the old one |
 | Token refresh | Every 1 h. On failure retry with backoff; spliced sessions survive an expired control socket |
 | Relay per-IP | 60 new sockets a minute (token bucket), 256 open sockets (allows for carrier NAT) |
+| Direct route per-address handshakes | 15 in each 30 s window (30 a minute), counted before the upgrade. `computerAccept` runs a DH and one AEAD attempt per candidate psk before the client is authenticated, so this bounds that work per address. Over the limit the socket is dropped without an HTTP answer. A LAN of many phones behind one NAT shares the count |
 | Relay per host | 1 control socket, 16 phone sessions, admission set of 32 |
 | Relay backpressure | Pause the source when the destination's buffered amount is above 1 MiB; resume below 256 KiB. No drain progress for 60 s means close 4429 |
 | Relay heavy session | Averaging more than 50 Mbit/s over 30 min: throttle to 20 Mbit/s |

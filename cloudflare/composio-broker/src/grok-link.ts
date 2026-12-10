@@ -21,13 +21,17 @@ export const redactPath = (pathname: string) => pathname.replace(/^\/mcp\/move\/
 const object = (env: Env, keyHash: string) => env.GROK_LINK.get(env.GROK_LINK.idFromName(keyHash));
 const purge = (env: Env, keyHash: string) => object(env, keyHash).fetch("https://grok-link/purge", { method: "POST" });
 
-/** POST /mcp/move/<key>, public: Grok Bot's MCP call. The object is reached only for a link that is on, so an
- *  unknown key creates nothing. */
-export async function grokLinkCall(request: Request, key: string, env: Env): Promise<Response> {
+/** POST /mcp/move/<key> or /mcp/move with the key in GROK_LINK_SECRET_HEADER, public: Grok Bot's MCP call. The object
+ *  is reached only for a link that is on, so an unknown key creates nothing. The header form keeps the key out of request
+ *  URLs, which is what ends up in proxy and trace logs. */
+export async function grokLinkCall(request: Request, pathKey: string | null, env: Env): Promise<Response> {
   if (request.method !== "POST") return json({ error: "method not allowed" }, 405, { allow: "POST" });
   if (!(request.headers.get("content-type") ?? "").toLowerCase().startsWith("application/json")) {
     return json({ error: "content-type must be application/json" }, 415);
   }
+  const presented = pathKey ?? request.headers.get(GROK_LINK_SECRET_HEADER);
+  const key = isLinkSecret(presented) ? presented : null;
+  if (!key) return json({ error: "not found" }, 404);
   const keyHash = await sha256(key);
   if (!(await env.LINK_LIMITER.limit({ key: keyHash })).success) return json({ error: "too many requests" }, 429, { "retry-after": "60" });
   if (!await env.DB.prepare("SELECT 1 FROM grok_links WHERE key_hash = ?").bind(keyHash).first()) return json({ error: "not found" }, 404);

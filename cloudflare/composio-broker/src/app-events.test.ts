@@ -381,9 +381,9 @@ describe("long-poll", () => {
     expect((await h.poll(owner, "", "server-one-0001")).status).toBe(200);
     const refused = await h.poll(owner, "", "server-two-0002");
     expect(refused.status).toBe(409);
-    expect(Number(refused.headers.get("retry-after"))).toBeGreaterThanOrEqual(85);
+    expect(Number(refused.headers.get("retry-after"))).toBeGreaterThanOrEqual(25);
     expect((await h.poll(owner, "", "server-one-0001")).status).toBe(200);
-    vi.setSystemTime(new Date("2026-10-17T10:01:31Z"));
+    vi.setSystemTime(new Date("2026-10-17T10:00:31Z"));
     expect((await h.poll(owner, "", "server-two-0002")).status).toBe(200);
     expect((await h.poll(owner, "", "server-one-0001")).status).toBe(409);
   });
@@ -394,16 +394,17 @@ describe("long-poll", () => {
     vi.setSystemTime(new Date("2026-10-17T10:00:00Z"));
     const leaseWrites = () => h.d1.sqlLog.filter((sql) => sql.includes("SET poll_lease_id")).length;
     const at = (second: number) => vi.setSystemTime(new Date(Date.parse("2026-10-17T10:00:00Z") + second * 1000));
-    for (const second of [0, 25, 50, 84]) {
+    for (const second of [0, 10, 20, 25]) {
       at(second);
       await pollBody(owner, "wait=0");
     }
     expect(leaseWrites()).toBe(1);
-    at(86);
+    // 4 s left is inside the 5 s margin, so the lease is renewed before it lapses.
+    at(26);
     await pollBody(owner, "wait=0");
     expect(leaseWrites()).toBe(2);
-    // A 25 s hold from second 150 would end after the lease (second 176), so it renews first.
-    at(150);
+    // A 25 s hold from second 40 would end after the lease (second 56), so it renews first.
+    at(40);
     await h.deliver(message(triggerId, owner.userId));
     await pollBody(owner, "wait=25");
     expect(leaseWrites()).toBe(3);
@@ -912,7 +913,7 @@ describe("waking a sleeping Cloud for its events", () => {
     await pollBody(owner, "wait=0");
     await deliver(owner, triggerId);
     expect(wakes).toEqual([]);
-    at(T0 + 91_000);
+    at(T0 + 31_000);
     await deliver(owner, triggerId);
     expect(wakes).toHaveLength(1);
   });

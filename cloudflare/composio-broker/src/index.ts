@@ -20,7 +20,7 @@ import {
 } from "./common";
 import { eraseInstallation } from "./erase";
 import { requestFileUpload } from "./files";
-import { GROK_LINK_ATTACH_PATH, GROK_LINK_MCP_PATH } from "../../../shared/grok-link";
+import { GROK_LINK_ATTACH_PATH, GROK_LINK_MCP_PATH, GROK_LINK_MOVE_PATH } from "../../../shared/grok-link";
 import { grokLinkCall, grokLinkRoute, redactPath, sweepGrokLinks } from "./grok-link";
 import { adoptSharedUser, me, shareUser } from "./sharing";
 import { createTrigger, deleteTrigger, getTriggerType, listTriggers, listTriggerTypes, updateTrigger } from "./triggers";
@@ -840,6 +840,8 @@ async function route(request: Request, env: Env, ctx: ExecutionContext) {
   if (request.method === "GET" && url.pathname === "/v1/stats/app-events") return appEventStats(request, url, env);
   const grokLink = url.pathname.match(GROK_LINK_MCP_PATH);
   if (grokLink) return grokLinkCall(request, grokLink[1]!, env);
+  // The same call with the key in a header: a caller that can set one keeps the key out of the request URL.
+  if (url.pathname === GROK_LINK_MOVE_PATH) return grokLinkCall(request, null, env);
   if (url.pathname === GROK_LINK_ATTACH_PATH) return grokLinkRoute(request, env);
   if (!url.pathname.startsWith("/v1/")) return json({ error: "not found" }, 404);
   const installation = await authenticate(request, env);
